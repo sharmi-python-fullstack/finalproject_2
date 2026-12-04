@@ -62,6 +62,8 @@ Use `render-free.yaml` instead of `render.yaml` when creating the Blueprint. It 
 
 Render Free web services cannot send SMTP traffic over ports 465 or 587, so the app automatically uses Resend's HTTPS API when `RESEND_API_KEY` is set. Use a verified `DEFAULT_FROM_EMAIL` address from Resend for a free Render deployment rather than the SMTP settings above.
 
+If you use Brevo instead, set `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, and `BREVO_SENDER_NAME` in Render. Brevo takes priority over Resend, and the sender address must be registered and verified in Brevo.
+
 The fixed **Plan with Luma** assistant supports three in-chat actions: sending an enquiry, requesting a booking, and generating an illustrative event bill. It does not accept payments or make final reservations; a team member confirms availability before a booking is confirmed.
 
 Example inquiry payload:

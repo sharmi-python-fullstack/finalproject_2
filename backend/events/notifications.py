@@ -8,7 +8,32 @@ from django.utils import timezone
 
 
 def deliver_email(subject, message, recipient):
-    """Prefer Resend's HTTPS API in production; retain SMTP for local use."""
+    """Use Brevo or Resend HTTPS APIs in production; retain SMTP for local use."""
+    if settings.BREVO_API_KEY and settings.BREVO_SENDER_EMAIL:
+        request = Request(
+            "https://api.brevo.com/v3/smtp/email",
+            data=json.dumps({
+                "sender": {
+                    "name": settings.BREVO_SENDER_NAME,
+                    "email": settings.BREVO_SENDER_EMAIL,
+                },
+                "to": [{"email": recipient}],
+                "subject": subject,
+                "textContent": message,
+            }).encode("utf-8"),
+            headers={
+                "api-key": settings.BREVO_API_KEY,
+                "accept": "application/json",
+                "content-type": "application/json",
+            },
+            method="POST",
+        )
+        try:
+            with urlopen(request, timeout=10) as response:
+                return 200 <= response.status < 300
+        except (URLError, TimeoutError):
+            return False
+
     if settings.RESEND_API_KEY:
         request = Request(
             "https://api.resend.com/emails",
