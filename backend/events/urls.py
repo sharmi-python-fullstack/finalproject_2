@@ -7,6 +7,8 @@ from .views import (
     EventInquiryCreateView,
     FeaturedEventsView,
     BookingPaymentOptionsView,
+    RazorpayOrderView,
+    RazorpayVerifyView,
     WebsiteTextView,
 )
 
@@ -17,5 +19,7 @@ urlpatterns = [
     path("estimates/", EventEstimateView.as_view(), name="event-estimate"),
     path("assistant/", BookingAssistantView.as_view(), name="booking-assistant"),
     path("payment-options/", BookingPaymentOptionsView.as_view(), name="booking-payment-options"),
+    path("razorpay/create-order/", RazorpayOrderView.as_view(), name="razorpay-create-order"),
+    path("razorpay/verify-payment/", RazorpayVerifyView.as_view(), name="razorpay-verify-payment"),
     path("website-text/", WebsiteTextView.as_view(), name="website-text"),
 ]

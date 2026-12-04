@@ -1,4 +1,5 @@
 from decimal import Decimal
+import os
 
 from rest_framework import generics, status
 from rest_framework.exceptions import ValidationError
@@ -8,6 +9,13 @@ from rest_framework.views import APIView
 from .models import EventBooking, EventInquiry, WebsiteText
 from .notifications import send_inquiry_thank_you
 from .serializers import EventBookingSerializer, EventInquirySerializer
+
+# Razorpay integration
+try:
+    import razorpay
+    RAZORPAY_AVAILABLE = True
+except ImportError:
+    RAZORPAY_AVAILABLE = False
 
 
 EVENT_RATES = {
@@ -183,3 +191,169 @@ class BookingAssistantView(APIView):
                 "suggestions": ["Plan an event", "Book an event", "Get an estimate"],
             }
         )
+
+
+class RazorpayOrderView(APIView):
+    """Create a Razorpay order for payment."""
+
+    def post(self, request):
+        if not RAZORPAY_AVAILABLE:
+            return Response(
+                {"detail": "Razorpay is not configured. Install razorpay package."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE
+            )
+
+        reference = str(request.data.get("reference", "")).strip().upper()
+        email = str(request.data.get("email", "")).strip().lower()
+        payment_method = str(request.data.get("payment_method", "card")).strip()
+
+        try:
+            booking = EventBooking.objects.get(reference=reference, email__iexact=email)
+        except EventBooking.DoesNotExist:
+            return Response(
+                {"detail": "Booking not found."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        if booking.status != EventBooking.Status.CONFIRMED:
+            return Response(
+                {"detail": "Booking must be confirmed before payment."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        if booking.payment_status == EventBooking.PaymentStatus.PAID:
+            return Response(
+                {"detail": "This booking has already been paid."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # Initialize Razorpay client
+        razorpay_key = os.environ.get('RAZORPAY_KEY_ID')
+        razorpay_secret = os.environ.get('RAZORPAY_KEY_SECRET')
+
+        if not razorpay_key or not razorpay_secret:
+            return Response(
+                {"detail": "Payment gateway not configured."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE
+            )
+
+        client = razorpay.Client(auth=(razorpay_key, razorpay_secret))
+
+        # Convert to paise (smallest currency unit)
+        amount_in_paise = int(booking.estimated_total * 100)
+
+        try:
+            # Create Razorpay order
+            order_data = {
+                "amount": amount_in_paise,
+                "currency": "INR",
+                "receipt": booking.reference,
+                "notes": {
+                    "booking_reference": booking.reference,
+                    "event_type": booking.event_type,
+                    "guest_count": booking.guest_count,
+                    "customer_email": booking.email,
+                }
+            }
+            razorpay_order = client.order.create(data=order_data)
+
+            # Update booking payment preference
+            booking.payment_preference = payment_method
+            booking.payment_status = EventBooking.PaymentStatus.AWAITING
+            booking.save(update_fields=['payment_preference', 'payment_status'])
+
+            return Response({
+                "order_id": razorpay_order['id'],
+                "amount": booking.estimated_total,
+                "currency": "INR",
+                "key_id": razorpay_key,
+                "booking_reference": booking.reference,
+                "customer_name": booking.name,
+                "customer_email": booking.email,
+                "customer_phone": booking.phone_number,
+                "event_type": booking.event_type,
+                "event_date": str(booking.event_date),
+            })
+
+        except Exception as e:
+            return Response(
+                {"detail": f"Failed to create payment order: {str(e)}"},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
+
+
+class RazorpayVerifyView(APIView):
+    """Verify Razorpay payment signature."""
+
+    def post(self, request):
+        if not RAZORPAY_AVAILABLE:
+            return Response(
+                {"detail": "Razorpay is not configured."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE
+            )
+
+        razorpay_order_id = request.data.get('razorpay_order_id')
+        razorpay_payment_id = request.data.get('razorpay_payment_id')
+        razorpay_signature = request.data.get('razorpay_signature')
+        booking_reference = request.data.get('booking_reference')
+
+        if not all([razorpay_order_id, razorpay_payment_id, razorpay_signature, booking_reference]):
+            return Response(
+                {"detail": "Missing payment verification data."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        try:
+            booking = EventBooking.objects.get(reference=booking_reference)
+        except EventBooking.DoesNotExist:
+            return Response(
+                {"detail": "Booking not found."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        # Initialize Razorpay client
+        razorpay_key = os.environ.get('RAZORPAY_KEY_ID')
+        razorpay_secret = os.environ.get('RAZORPAY_KEY_SECRET')
+
+        if not razorpay_key or not razorpay_secret:
+            return Response(
+                {"detail": "Payment gateway not configured."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE
+            )
+
+        client = razorpay.Client(auth=(razorpay_key, razorpay_secret))
+
+        # Verify signature
+        params_dict = {
+            'razorpay_order_id': razorpay_order_id,
+            'razorpay_payment_id': razorpay_payment_id,
+            'razorpay_signature': razorpay_signature
+        }
+
+        try:
+            client.utility.verify_payment_signature(params_dict)
+            
+            # Payment verified successfully
+            booking.payment_status = EventBooking.PaymentStatus.PAID
+            booking.save(update_fields=['payment_status'])
+
+            return Response({
+                "success": True,
+                "message": "Payment verified successfully!",
+                "booking_reference": booking.reference,
+                "payment_id": razorpay_payment_id,
+            })
+
+        except razorpay.errors.SignatureVerificationError:
+            booking.payment_status = EventBooking.PaymentStatus.FAILED
+            booking.save(update_fields=['payment_status'])
+            
+            return Response(
+                {"detail": "Payment verification failed. Please contact support."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        except Exception as e:
+            return Response(
+                {"detail": f"Payment verification error: {str(e)}"},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
