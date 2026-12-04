@@ -7,7 +7,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .models import EventBooking, EventInquiry, WebsiteText
-from .notifications import send_inquiry_thank_you
+from .notifications import send_booking_received, send_inquiry_thank_you
 from .serializers import EventBookingSerializer, EventInquirySerializer
 
 # Razorpay integration
@@ -87,7 +87,8 @@ class EventBookingCreateView(generics.CreateAPIView):
         event_type = serializer.validated_data["event_type"]
         guest_count = serializer.validated_data["guest_count"]
         estimate = calculate_estimate(event_type, guest_count)
-        serializer.save(estimated_total=estimate["estimated_total"])
+        booking = serializer.save(estimated_total=estimate["estimated_total"])
+        send_booking_received(booking)
 
 
 class WebsiteTextView(APIView):

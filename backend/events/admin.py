@@ -35,7 +35,7 @@ class EventBookingAdmin(admin.ModelAdmin):
     list_editable = ("status", "payment_status")
     list_filter = ("status", "payment_status", "payment_preference", "event_type")
     search_fields = ("reference", "name", "email", "event_type")
-    readonly_fields = ("reference", "created_at", "confirmation_email_sent_at", "payment_receipt_email_sent_at")
+    readonly_fields = ("reference", "created_at", "booking_received_email_sent_at", "confirmation_email_sent_at", "payment_receipt_email_sent_at")
     actions = ("mark_as_confirmed", "mark_as_declined", "mark_as_paid")
 
     @admin.action(description="Mark selected booking requests as confirmed")

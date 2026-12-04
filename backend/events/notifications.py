@@ -79,6 +79,36 @@ def send_inquiry_thank_you(inquiry):
     )
 
 
+def send_booking_received(booking):
+    """Acknowledge every submitted booking request before staff review it."""
+    if booking.booking_received_email_sent_at or not booking.email:
+        return False
+
+    event_time = booking.event_time.strftime("%I:%M %p") if booking.event_time else "To be confirmed"
+    sent = deliver_email(
+        f"We received your Luma booking request — {booking.reference}",
+        (
+            f"Hi {booking.name},\n\n"
+            "Thank you for submitting your event booking request. Our team will review availability "
+            "and contact you with the next steps.\n\n"
+            f"Booking reference: {booking.reference}\n"
+            f"Event: {booking.event_type}\n"
+            f"Date: {booking.event_date}\n"
+            f"Time: {event_time}\n"
+            f"Guest occupancy: {booking.guest_count}\n"
+            f"Contact phone: {booking.phone_number or 'Not provided'}\n\n"
+            "This is a booking request, not a confirmed reservation. Payment will become available "
+            "after the Luma Gatherings team confirms your booking.\n\n"
+            "Warmly,\nLuma Gatherings"
+        ),
+        booking.email,
+    )
+    if sent:
+        booking.booking_received_email_sent_at = timezone.now()
+        booking.save(update_fields=["booking_received_email_sent_at"])
+    return bool(sent)
+
+
 def send_booking_confirmation(booking):
     """Send one booking confirmation email once the administrator confirms availability."""
     if booking.confirmation_email_sent_at or not booking.email:
