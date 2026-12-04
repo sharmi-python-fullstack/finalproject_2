@@ -1,22 +1,56 @@
+import json
+from urllib.error import URLError
+from urllib.request import Request, urlopen
+
 from django.conf import settings
 from django.core.mail import send_mail
 from django.utils import timezone
 
 
+def deliver_email(subject, message, recipient):
+    """Prefer Resend's HTTPS API in production; retain SMTP for local use."""
+    if settings.RESEND_API_KEY:
+        request = Request(
+            "https://api.resend.com/emails",
+            data=json.dumps({
+                "from": settings.DEFAULT_FROM_EMAIL,
+                "to": [recipient],
+                "subject": subject,
+                "text": message,
+            }).encode("utf-8"),
+            headers={
+                "Authorization": f"Bearer {settings.RESEND_API_KEY}",
+                "Content-Type": "application/json",
+            },
+            method="POST",
+        )
+        try:
+            with urlopen(request, timeout=10) as response:
+                return 200 <= response.status < 300
+        except (URLError, TimeoutError):
+            return False
+
+    return bool(send_mail(
+        subject=subject,
+        message=message,
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        recipient_list=[recipient],
+        fail_silently=True,
+    ))
+
+
 def send_inquiry_thank_you(inquiry):
     """Thank a visitor without making the public form fail when mail is unavailable."""
-    send_mail(
-        subject="We received your Luma Gatherings enquiry",
-        message=(
+    deliver_email(
+        "We received your Luma Gatherings enquiry",
+        (
             f"Hi {inquiry.name},\n\n"
             "Thank you for contacting Luma Gatherings. We have received your enquiry and will be in touch soon.\n\n"
             f"Event: {inquiry.event_type}\nGuests: {inquiry.guest_count}\n"
             f"Preferred date: {inquiry.event_date or 'To be confirmed'}\n\n"
             "Warmly,\nLuma Gatherings"
         ),
-        from_email=settings.DEFAULT_FROM_EMAIL,
-        recipient_list=[inquiry.email],
-        fail_silently=True,
+        inquiry.email,
     )
 
 
@@ -27,9 +61,9 @@ def send_booking_confirmation(booking):
 
     event_time = booking.event_time.strftime("%I:%M %p") if booking.event_time else "To be confirmed"
     total = f"{booking.estimated_total:,.2f}" if booking.estimated_total is not None else "To be confirmed"
-    sent = send_mail(
-        subject=f"Your Luma booking is confirmed — {booking.reference}",
-        message=(
+    sent = deliver_email(
+        f"Your Luma booking is confirmed — {booking.reference}",
+        (
             f"Hi {booking.name},\n\n"
             "Your event booking has been confirmed by the Luma Gatherings team.\n\n"
             f"Booking reference: {booking.reference}\n"
@@ -43,9 +77,7 @@ def send_booking_confirmation(booking):
             "Payment options are now available in the booking assistant using your reference and email address.\n\n"
             "Warmly,\nLuma Gatherings"
         ),
-        from_email=settings.DEFAULT_FROM_EMAIL,
-        recipient_list=[booking.email],
-        fail_silently=True,
+        booking.email,
     )
     if sent:
         booking.confirmation_email_sent_at = timezone.now()

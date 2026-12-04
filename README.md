@@ -60,7 +60,7 @@ Copy `backend/.env.example` to a local environment file or configure the same va
 
 Use `render-free.yaml` instead of `render.yaml` when creating the Blueprint. It keeps the React static site and Django API on Render's Free plan, but expects a free external PostgreSQL `DATABASE_URL` (for example, from Neon). Configure the static frontend's `VITE_API_URL`, the API's `FRONTEND_ORIGIN`, and your mail provider values in Render.
 
-Render Free web services cannot send SMTP traffic over ports 465 or 587, so use an HTTPS email API such as Resend for a free Render deployment rather than the SMTP settings above.
+Render Free web services cannot send SMTP traffic over ports 465 or 587, so the app automatically uses Resend's HTTPS API when `RESEND_API_KEY` is set. Use a verified `DEFAULT_FROM_EMAIL` address from Resend for a free Render deployment rather than the SMTP settings above.
 
 The fixed **Plan with Luma** assistant supports three in-chat actions: sending an enquiry, requesting a booking, and generating an illustrative event bill. It does not accept payments or make final reservations; a team member confirms availability before a booking is confirmed.
 
