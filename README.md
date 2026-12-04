@@ -1,0 +1,72 @@
+# Luma Gatherings
+
+A polished event-management landing page built with React and Django. Visitors can browse curated event formats and send a planning enquiry through the landing page.
+
+## Stack
+
+- Frontend: React 18 + Vite
+- Backend: Django + Django REST Framework
+- Styling: plain CSS (no UI framework)
+
+## Run locally
+
+### 1. Start the Django API
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r backend\requirements.txt
+python backend\manage.py migrate
+python backend\manage.py runserver
+```
+
+The API will run at `http://127.0.0.1:8000`.
+
+### 2. Start the React app
+
+```powershell
+cd frontend
+npm.cmd install
+npm.cmd run dev
+```
+
+Open the local address printed by Vite (normally `http://127.0.0.1:5173`). The Vite development server proxies `/api` requests to Django.
+
+## API endpoints
+
+- `GET /api/events/` - returns featured demo event formats
+- `POST /api/inquiries/` - stores an event-planning enquiry
+- `POST /api/assistant/` - provides booking-only chat responses and declines unrelated questions
+- `POST /api/estimates/` - returns an illustrative itemized event estimate
+- `POST /api/bookings/` - creates a pending booking request with a reference number
+
+## Email confirmations
+
+The backend sends a thank-you email after an enquiry and a booking-confirmation email when an administrator changes a booking to **Confirmed**. The booking email includes the event name, date/time, guest occupancy, contact phone number, payment preference, and booking reference.
+
+Copy `backend/.env.example` to a local environment file or configure the same values in your host. Add SMTP credentials from your chosen mail provider; do not place them in source control.
+
+## Deploying on Render
+
+`render.yaml` contains a two-service deployment: Django API plus React static website.
+
+1. Push this project to GitHub and create a new **Blueprint** in Render from that repository. The blueprint creates a PostgreSQL database for persistent bookings, enquiries, CMS text, and payment states.
+2. Deploy the API service first and copy its public URL.
+3. Set the static website's `VITE_API_URL` to that API URL, for example `https://luma-gatherings-api.onrender.com`.
+4. Set the API's `FRONTEND_ORIGIN` to the static website URL.
+5. Configure `EMAIL_HOST`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, and `DEFAULT_FROM_EMAIL` in the API service's environment variables, then redeploy.
+
+The fixed **Plan with Luma** assistant supports three in-chat actions: sending an enquiry, requesting a booking, and generating an illustrative event bill. It does not accept payments or make final reservations; a team member confirms availability before a booking is confirmed.
+
+Example inquiry payload:
+
+```json
+{
+  "name": "Alex Morgan",
+  "email": "alex@example.com",
+  "event_type": "Product launch",
+  "guest_count": 120,
+  "event_date": "2027-01-15",
+  "notes": "A launch event with a short demo and dinner."
+}
+```
