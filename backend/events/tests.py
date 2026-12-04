@@ -1,10 +1,12 @@
 from datetime import date
+import os
 from unittest.mock import patch
 
 from django.test import TestCase
 
 from .models import EventBooking
 from .notifications import send_booking_received
+from .views import razorpay_credentials
 
 
 class BookingReceivedEmailTests(TestCase):
@@ -25,3 +27,16 @@ class BookingReceivedEmailTests(TestCase):
         self.assertIsNotNone(self.booking.booking_received_email_sent_at)
         self.assertFalse(send_booking_received(self.booking))
         self.assertEqual(deliver_email.call_count, 1)
+
+
+class RazorpayConfigurationTests(TestCase):
+    @patch.dict(
+        os.environ,
+        {
+            "RAZORPAY_KEY_ID": " rzp_test_example ",
+            "RAZORPAY_KEY_SECRET": " test-secret ",
+        },
+        clear=False,
+    )
+    def test_render_credentials_are_trimmed(self):
+        self.assertEqual(razorpay_credentials(), ("rzp_test_example", "test-secret"))

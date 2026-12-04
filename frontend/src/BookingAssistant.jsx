@@ -110,7 +110,7 @@ function BookingAssistant() {
     } catch (error) { setNotice(error.message || "We could not look up that booking."); } finally { setBusy(false); }
   };
 
-  const money = (amount) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(amount);
+  const money = (amount) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(amount);
 
   const initiatePayment = async () => {
     if (!paymentData) return;

@@ -1,4 +1,5 @@
 from decimal import Decimal
+import logging
 import os
 
 from rest_framework import generics, status
@@ -7,7 +8,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .models import EventBooking, EventInquiry, WebsiteText
-from .notifications import send_booking_received, send_inquiry_thank_you
+from .notifications import send_booking_received, send_inquiry_thank_you, send_payment_receipt
 from .serializers import EventBookingSerializer, EventInquirySerializer
 
 # Razorpay integration
@@ -16,6 +17,17 @@ try:
     RAZORPAY_AVAILABLE = True
 except ImportError:
     RAZORPAY_AVAILABLE = False
+
+
+logger = logging.getLogger(__name__)
+
+
+def razorpay_credentials():
+    """Read Render environment values without retaining accidental whitespace."""
+    return (
+        os.environ.get("RAZORPAY_KEY_ID", "").strip(),
+        os.environ.get("RAZORPAY_KEY_SECRET", "").strip(),
+    )
 
 
 EVENT_RATES = {
@@ -230,8 +242,7 @@ class RazorpayOrderView(APIView):
                 )
 
             # Initialize Razorpay client
-            razorpay_key = os.environ.get('RAZORPAY_KEY_ID')
-            razorpay_secret = os.environ.get('RAZORPAY_KEY_SECRET')
+            razorpay_key, razorpay_secret = razorpay_credentials()
 
             if not razorpay_key or not razorpay_secret:
                 return Response(
@@ -239,10 +250,18 @@ class RazorpayOrderView(APIView):
                     status=status.HTTP_503_SERVICE_UNAVAILABLE
                 )
 
+            if payment_method not in EventBooking.PaymentPreference.values:
+                return Response(
+                    {"detail": "Please choose a supported payment method."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            # Use Razorpay's standard HTTPS client and its bundled CA certificates.
             client = razorpay.Client(auth=(razorpay_key, razorpay_secret))
+            client.set_app_details({"title": "Luma Gatherings", "version": "1.0"})
 
             # Convert to paise (smallest currency unit)
-            amount_in_paise = int(float(booking.estimated_total) * 100)
+            amount_in_paise = int(booking.estimated_total * 100)
 
             # Create Razorpay order
             order_data = {
@@ -276,12 +295,17 @@ class RazorpayOrderView(APIView):
                 "event_date": str(booking.event_date),
             })
 
-        except Exception as e:
-            import traceback
-            traceback.print_exc()
+        except razorpay.errors.BadRequestError:
+            logger.warning("Razorpay rejected the order request for booking %s.", reference)
             return Response(
-                {"detail": f"Failed to create payment order: {str(e)}"},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+                {"detail": "Razorpay could not authenticate this payment request. Please contact Luma support."},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+        except Exception:
+            logger.exception("Could not create Razorpay order for booking %s.", reference if "reference" in locals() else "unknown")
+            return Response(
+                {"detail": "We could not start the payment. Please try again or contact Luma support."},
+                status=status.HTTP_502_BAD_GATEWAY,
             )
 
 
@@ -315,8 +339,7 @@ class RazorpayVerifyView(APIView):
             )
 
         # Initialize Razorpay client
-        razorpay_key = os.environ.get('RAZORPAY_KEY_ID')
-        razorpay_secret = os.environ.get('RAZORPAY_KEY_SECRET')
+        razorpay_key, razorpay_secret = razorpay_credentials()
 
         if not razorpay_key or not razorpay_secret:
             return Response(
@@ -339,6 +362,7 @@ class RazorpayVerifyView(APIView):
             # Payment verified successfully
             booking.payment_status = EventBooking.PaymentStatus.PAID
             booking.save(update_fields=['payment_status'])
+            send_payment_receipt(booking)
 
             return Response({
                 "success": True,
