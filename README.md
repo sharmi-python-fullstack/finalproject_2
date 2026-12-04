@@ -66,6 +66,10 @@ Render Free web services cannot send SMTP traffic over ports 465 or 587, so the 
 
 If you use Brevo instead, set `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, and `BREVO_SENDER_NAME` in Render. Brevo takes priority over Resend, and the sender address must be registered and verified in Brevo.
 
+### Creating the first deployed Django admin
+
+Set `ADMIN_SETUP_USERNAME`, `ADMIN_SETUP_EMAIL`, and `ADMIN_SETUP_PASSWORD` as private Render environment variables, then deploy. The startup command creates the administrator once without printing the password. Remove `ADMIN_SETUP_PASSWORD` (or all three setup variables) after the first successful deploy.
+
 The fixed **Plan with Luma** assistant supports three in-chat actions: sending an enquiry, requesting a booking, and generating an illustrative event bill. It does not accept payments or make final reservations; a team member confirms availability before a booking is confirmed.
 
 Example inquiry payload:
