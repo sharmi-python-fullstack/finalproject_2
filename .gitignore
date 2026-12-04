@@ -16,3 +16,7 @@ dist/
 # Editors
 .vscode/
 .idea/
+
+# Build artifacts
+staticfiles/
+backend/staticfiles/

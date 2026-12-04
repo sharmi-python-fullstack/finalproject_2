@@ -46,7 +46,7 @@ function LegacyApp() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
-    fetch("/api/events/")
+    fetch(`${import.meta.env.VITE_API_URL || ""}/api/events/`)
       .then((response) => (response.ok ? response.json() : Promise.reject()))
       .then((data) => Array.isArray(data) && setEvents(data))
       .catch(() => { /* Static fallback keeps the marketing page useful if the API is offline. */ });
@@ -68,7 +68,7 @@ function LegacyApp() {
     setIsSubmitting(true);
 
     try {
-      const response = await fetch("/api/inquiries/", {
+      const response = await fetch(`${import.meta.env.VITE_API_URL || ""}/api/inquiries/`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...formState, guest_count: Number(formState.guest_count) }),
