@@ -41,6 +41,7 @@ class EventBookingSerializer(serializers.ModelSerializer):
             "payment_preference",
             "payment_status",
             "confirmation_email_sent_at",
+            "payment_receipt_email_sent_at",
             "created_at",
         )
-        read_only_fields = ("id", "reference", "status", "payment_status", "confirmation_email_sent_at", "created_at")
+        read_only_fields = ("id", "reference", "status", "payment_status", "confirmation_email_sent_at", "payment_receipt_email_sent_at", "created_at")

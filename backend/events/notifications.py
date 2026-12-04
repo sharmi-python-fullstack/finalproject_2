@@ -108,3 +108,33 @@ def send_booking_confirmation(booking):
         booking.confirmation_email_sent_at = timezone.now()
         booking.save(update_fields=["confirmation_email_sent_at"])
     return bool(sent)
+
+
+def send_payment_receipt(booking):
+    """Confirm a verified payment once, after staff marks it as paid."""
+    if booking.payment_receipt_email_sent_at or not booking.email:
+        return False
+
+    event_time = booking.event_time.strftime("%I:%M %p") if booking.event_time else "To be confirmed"
+    total = f"{booking.estimated_total:,.2f}" if booking.estimated_total is not None else "To be confirmed"
+    sent = deliver_email(
+        f"Payment received — Luma booking {booking.reference}",
+        (
+            f"Hi {booking.name},\n\n"
+            "Thank you. We have received your payment for the event below.\n\n"
+            f"Booking reference: {booking.reference}\n"
+            f"Event: {booking.event_type}\n"
+            f"Date: {booking.event_date}\n"
+            f"Time: {event_time}\n"
+            f"Guest occupancy: {booking.guest_count}\n"
+            f"Payment amount: {total}\n"
+            f"Payment method: {booking.get_payment_preference_display()}\n\n"
+            "Our team will contact you with the next planning steps.\n\n"
+            "Warmly,\nLuma Gatherings"
+        ),
+        booking.email,
+    )
+    if sent:
+        booking.payment_receipt_email_sent_at = timezone.now()
+        booking.save(update_fields=["payment_receipt_email_sent_at"])
+    return bool(sent)

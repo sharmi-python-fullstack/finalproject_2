@@ -71,6 +71,7 @@ class EventBooking(models.Model):
     payment_preference = models.CharField(max_length=20, choices=PaymentPreference.choices, default=PaymentPreference.CARD)
     payment_status = models.CharField(max_length=12, choices=PaymentStatus.choices, default=PaymentStatus.LOCKED)
     confirmation_email_sent_at = models.DateTimeField(null=True, blank=True)
+    payment_receipt_email_sent_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

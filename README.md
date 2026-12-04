@@ -44,6 +44,8 @@ Open the local address printed by Vite (normally `http://127.0.0.1:5173`). The V
 
 The backend sends a thank-you email after an enquiry and a booking-confirmation email when an administrator changes a booking to **Confirmed**. The booking email includes the event name, date/time, guest occupancy, contact phone number, payment preference, and booking reference.
 
+When staff verify a payment and set a booking's **Payment status** to **Paid**, the backend records that status and sends a one-time payment-received email. The timestamp appears in the booking's Django admin record.
+
 Copy `backend/.env.example` to a local environment file or configure the same values in your host. Add SMTP credentials from your chosen mail provider; do not place them in source control.
 
 ## Deploying on Render

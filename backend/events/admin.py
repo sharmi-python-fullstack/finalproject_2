@@ -1,7 +1,7 @@
 from django.contrib import admin
 
 from .models import EventBooking, EventInquiry, WebsiteText
-from .notifications import send_booking_confirmation
+from .notifications import send_booking_confirmation, send_payment_receipt
 
 
 @admin.register(EventInquiry)
@@ -35,7 +35,7 @@ class EventBookingAdmin(admin.ModelAdmin):
     list_editable = ("status", "payment_status")
     list_filter = ("status", "payment_status", "payment_preference", "event_type")
     search_fields = ("reference", "name", "email", "event_type")
-    readonly_fields = ("reference", "created_at", "confirmation_email_sent_at")
+    readonly_fields = ("reference", "created_at", "confirmation_email_sent_at", "payment_receipt_email_sent_at")
     actions = ("mark_as_confirmed", "mark_as_declined", "mark_as_paid")
 
     @admin.action(description="Mark selected booking requests as confirmed")
@@ -49,12 +49,16 @@ class EventBookingAdmin(admin.ModelAdmin):
         self.message_user(request, f"{updated} booking request(s) confirmed.")
 
     def save_model(self, request, obj, form, change):
-        previously_confirmed = change and EventBooking.objects.filter(pk=obj.pk, status=EventBooking.Status.CONFIRMED).exists()
+        previous = EventBooking.objects.filter(pk=obj.pk).first() if change else None
+        previously_confirmed = bool(previous and previous.status == EventBooking.Status.CONFIRMED)
+        previously_paid = bool(previous and previous.payment_status == EventBooking.PaymentStatus.PAID)
         if obj.status == EventBooking.Status.CONFIRMED and obj.payment_status == EventBooking.PaymentStatus.LOCKED:
             obj.payment_status = EventBooking.PaymentStatus.AWAITING
         super().save_model(request, obj, form, change)
         if obj.status == EventBooking.Status.CONFIRMED and not previously_confirmed:
             send_booking_confirmation(obj)
+        if obj.payment_status == EventBooking.PaymentStatus.PAID and not previously_paid:
+            send_payment_receipt(obj)
 
     @admin.action(description="Mark selected booking requests as declined")
     def mark_as_declined(self, request, queryset):
@@ -63,7 +67,11 @@ class EventBookingAdmin(admin.ModelAdmin):
 
     @admin.action(description="Mark selected booking payments as received")
     def mark_as_paid(self, request, queryset):
+        bookings = list(queryset)
         updated = queryset.update(payment_status=EventBooking.PaymentStatus.PAID)
+        for booking in bookings:
+            booking.payment_status = EventBooking.PaymentStatus.PAID
+            send_payment_receipt(booking)
         self.message_user(request, f"{updated} payment(s) marked as received.")
 
 
