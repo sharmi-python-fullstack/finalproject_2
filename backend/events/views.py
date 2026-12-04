@@ -197,52 +197,52 @@ class RazorpayOrderView(APIView):
     """Create a Razorpay order for payment."""
 
     def post(self, request):
-        if not RAZORPAY_AVAILABLE:
-            return Response(
-                {"detail": "Razorpay is not configured. Install razorpay package."},
-                status=status.HTTP_503_SERVICE_UNAVAILABLE
-            )
-
-        reference = str(request.data.get("reference", "")).strip().upper()
-        email = str(request.data.get("email", "")).strip().lower()
-        payment_method = str(request.data.get("payment_method", "card")).strip()
-
         try:
-            booking = EventBooking.objects.get(reference=reference, email__iexact=email)
-        except EventBooking.DoesNotExist:
-            return Response(
-                {"detail": "Booking not found."},
-                status=status.HTTP_404_NOT_FOUND
-            )
+            if not RAZORPAY_AVAILABLE:
+                return Response(
+                    {"detail": "Razorpay is not configured. Install razorpay package."},
+                    status=status.HTTP_503_SERVICE_UNAVAILABLE
+                )
 
-        if booking.status != EventBooking.Status.CONFIRMED:
-            return Response(
-                {"detail": "Booking must be confirmed before payment."},
-                status=status.HTTP_400_BAD_REQUEST
-            )
+            reference = str(request.data.get("reference", "")).strip().upper()
+            email = str(request.data.get("email", "")).strip().lower()
+            payment_method = str(request.data.get("payment_method", "card")).strip()
 
-        if booking.payment_status == EventBooking.PaymentStatus.PAID:
-            return Response(
-                {"detail": "This booking has already been paid."},
-                status=status.HTTP_400_BAD_REQUEST
-            )
+            try:
+                booking = EventBooking.objects.get(reference=reference, email__iexact=email)
+            except EventBooking.DoesNotExist:
+                return Response(
+                    {"detail": "Booking not found."},
+                    status=status.HTTP_404_NOT_FOUND
+                )
 
-        # Initialize Razorpay client
-        razorpay_key = os.environ.get('RAZORPAY_KEY_ID')
-        razorpay_secret = os.environ.get('RAZORPAY_KEY_SECRET')
+            if booking.status != EventBooking.Status.CONFIRMED:
+                return Response(
+                    {"detail": "Booking must be confirmed before payment."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
 
-        if not razorpay_key or not razorpay_secret:
-            return Response(
-                {"detail": "Payment gateway not configured."},
-                status=status.HTTP_503_SERVICE_UNAVAILABLE
-            )
+            if booking.payment_status == EventBooking.PaymentStatus.PAID:
+                return Response(
+                    {"detail": "This booking has already been paid."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
 
-        client = razorpay.Client(auth=(razorpay_key, razorpay_secret))
+            # Initialize Razorpay client
+            razorpay_key = os.environ.get('RAZORPAY_KEY_ID')
+            razorpay_secret = os.environ.get('RAZORPAY_KEY_SECRET')
 
-        # Convert to paise (smallest currency unit)
-        amount_in_paise = int(booking.estimated_total * 100)
+            if not razorpay_key or not razorpay_secret:
+                return Response(
+                    {"detail": "Payment gateway not configured."},
+                    status=status.HTTP_503_SERVICE_UNAVAILABLE
+                )
 
-        try:
+            client = razorpay.Client(auth=(razorpay_key, razorpay_secret))
+
+            # Convert to paise (smallest currency unit)
+            amount_in_paise = int(float(booking.estimated_total) * 100)
+
             # Create Razorpay order
             order_data = {
                 "amount": amount_in_paise,
@@ -251,7 +251,7 @@ class RazorpayOrderView(APIView):
                 "notes": {
                     "booking_reference": booking.reference,
                     "event_type": booking.event_type,
-                    "guest_count": booking.guest_count,
+                    "guest_count": str(booking.guest_count),
                     "customer_email": booking.email,
                 }
             }
@@ -264,18 +264,20 @@ class RazorpayOrderView(APIView):
 
             return Response({
                 "order_id": razorpay_order['id'],
-                "amount": booking.estimated_total,
+                "amount": float(booking.estimated_total),
                 "currency": "INR",
                 "key_id": razorpay_key,
                 "booking_reference": booking.reference,
                 "customer_name": booking.name,
                 "customer_email": booking.email,
-                "customer_phone": booking.phone_number,
+                "customer_phone": booking.phone_number or "",
                 "event_type": booking.event_type,
                 "event_date": str(booking.event_date),
             })
 
         except Exception as e:
+            import traceback
+            traceback.print_exc()
             return Response(
                 {"detail": f"Failed to create payment order: {str(e)}"},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR
